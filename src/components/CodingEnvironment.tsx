@@ -167,11 +167,13 @@ export const CodingEnvironment = ({
           description: `Tests passed: ${response.data.tests_passed}, Failed: ${response.data.tests_failed}`,
         });
       } else {
-        throw new Error(response.data.message || "Execution failed");
+        throw new Error(response.data.error || response.data.message || "Execution failed");
       }
     } catch (err) {
       const errorMessage = axios.isAxiosError(err)
         ? err.response?.data?.message || err.message
+        : err instanceof Error
+        ? err.message
         : "Failed to run code";
 
       setResult({
@@ -227,11 +229,13 @@ export const CodingEnvironment = ({
         });
         onSubmit?.(code, finalMetrics, language);
       } else {
-        throw new Error(response.data.message || "Submission failed");
+        throw new Error(response.data.error || response.data.message || "Submission failed");
       }
     } catch (err) {
       const errorMessage = axios.isAxiosError(err)
         ? err.response?.data?.message || err.message
+        : err instanceof Error
+        ? err.message
         : "Failed to submit solution";
 
       setResult({

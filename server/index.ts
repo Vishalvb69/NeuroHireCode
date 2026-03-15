@@ -744,17 +744,49 @@ app.post("/api/run-code", async (req: Request, res: Response) => {
       await fs.writeFile(filePath, code);
 
       if (language === "python") {
-        // Execute Python code
-        try {
-          const result = execSync(`python "${filePath}" 2>&1`, {
-            timeout: 5000,
-            encoding: "utf-8",
-            maxBuffer: 10 * 1024 * 1024,
-          });
-          output = result;
+        // Try common Python launch commands across platforms.
+        const pythonCommands = process.platform === "win32"
+          ? [
+              `python "${filePath}" 2>&1`,
+              `py -3 "${filePath}" 2>&1`,
+              `py "${filePath}" 2>&1`,
+            ]
+          : [
+              `python3 "${filePath}" 2>&1`,
+              `python "${filePath}" 2>&1`,
+            ];
 
+        let pythonExecutionError: unknown = null;
+        let pythonExecuted = false;
+
+        for (const command of pythonCommands) {
+          try {
+            const result = execSync(command, {
+              timeout: 5000,
+              encoding: "utf-8",
+              maxBuffer: 10 * 1024 * 1024,
+            });
+            output = result;
+            pythonExecuted = true;
+            break;
+          } catch (cmdError) {
+            pythonExecutionError = cmdError;
+          }
+        }
+
+        if (!pythonExecuted) {
+          const rawMessage = pythonExecutionError instanceof Error ? pythonExecutionError.message : "Python execution error";
+          if (
+            /is not recognized|not found|ENOENT|can't open file/i.test(rawMessage)
+          ) {
+            error = "Python runtime not found. Install Python and ensure either 'python' or 'py' is available in PATH.";
+          } else {
+            error = rawMessage;
+          }
+          testsFailed = 1;
+        } else {
           // Simple test result parsing (mock implementation)
-          const lines = result.split("\n");
+          const lines = output.split("\n");
           const passedLine = lines.find((l) => l.includes("passed") || l.includes("PASSED"));
           const failedLine = lines.find((l) => l.includes("failed") || l.includes("FAILED"));
 
@@ -769,9 +801,6 @@ app.post("/api/run-code", async (req: Request, res: Response) => {
             const match = failedLine.match(/(\d+)/);
             testsFailed = match ? parseInt(match[1]) : 0;
           }
-        } catch (pythonError: any) {
-          error = pythonError.message || "Python execution error";
-          testsFailed = 1;
         }
       } else {
         // Execute JavaScript code with Node.js
